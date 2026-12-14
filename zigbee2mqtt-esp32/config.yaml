@@ -1,9 +1,9 @@
-name: Zigbee2MQTT (ESP32 ZBOSS)
-version: "2.14.4-4"
+name: ESP2ZigBee
+version: "2.14.4-5"
 slug: zigbee2mqtt_esp32
 description: >-
-  By maz. Zigbee2MQTT built from ghcr.io/tostmann/zigbee2mqtt-esp32, patched for the
-  ESP32-C6 esp-coordinator's NVRAM backup and restore.
+  By maz. Run a Zigbee network with an ESP32-C6 coordinator over USB or TCP.
+  Supports ZBOSS NVRAM backup and restore.
 url: https://github.com/fuckmaz/ESP2ZigBee-Apps/tree/main/zigbee2mqtt-esp32
 arch:
   - aarch64
@@ -20,9 +20,9 @@ services:
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:zigbee
-panel_title: Zigbee2MQTT
+panel_title: ESP2ZigBee
 # On stop the zboss adapter reads the coordinator's ~40KB NVRAM back over
-# serial into coordinator_backup.json. Docker's 10s default kills Z2M halfway
+# serial into coordinator_backup.json. Docker's 10s default kills ESP2ZigBee halfway
 # through that, which is how the snapshot once went stale. Keep this generous.
 timeout: 120
 map:

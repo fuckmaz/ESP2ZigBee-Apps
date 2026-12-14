@@ -6,7 +6,7 @@ On an ESP32-C6 running coordinator firmware 1.5.0.77 and ZBOSS 3.15.0.0, changin
 
 ## What to do
 
-- On a working network, avoid toggling permit join to test availability. Use the Zigbee2MQTT health check instead.
+- On a working network, avoid toggling permit join to test availability. Use the ESP2ZigBee health check instead.
 - If pairing stalls, avoid repeated requests. Save the relevant log lines and stop the app cleanly. Leave time for the coordinator snapshot. If the coordinator is rebooting continuously, disconnect its power, reconnect it and wait for the serial port to return before restarting the app.
 - Check that the existing network and paired devices reappear. Keep the original data directory and coordinator backup. Resetting the network is unnecessary for this check.
 

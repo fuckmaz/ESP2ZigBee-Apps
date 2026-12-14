@@ -3,7 +3,7 @@ configuration:
     name: Coordinator port
     description: Enter the USB device path or a TCP bridge URL such as tcp://192.0.2.10:20108.
   data_path:
-    name: Zigbee2MQTT data directory
+    name: ESP2ZigBee data directory
     description: Keep the default for new networks. Use the existing directory when migrating.
   mqtt_server:
     name: MQTT broker address

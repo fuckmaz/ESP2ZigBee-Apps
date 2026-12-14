@@ -1,6 +1,6 @@
 #!/bin/sh
-# Maps the app's options onto Zigbee2MQTT's ZIGBEE2MQTT_CONFIG_* overrides,
-# then execs Z2M so it receives SIGTERM directly from tini. That matters: the
+# Maps the app's options onto ESP2ZigBee's ZIGBEE2MQTT_CONFIG_* overrides,
+# then execs ESP2ZigBee so it receives SIGTERM directly from tini. That matters: the
 # coordinator NVRAM snapshot is only written on a clean shutdown.
 set -eu
 
@@ -11,7 +11,7 @@ supervisor() {
     curl -fsS --max-time 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" "http://supervisor$1"
 }
 
-# Blocks until something accepts connections at $2. Zigbee2MQTT exits when its
+# Blocks until something accepts connections at $2. ESP2ZigBee exits when its
 # bridge or broker is missing, and the Supervisor's watchdog gives up after a few
 # failed restarts, so an outage of more than a few minutes used to end in a
 # stopped app. Waiting here keeps the app up until the other side is back.
@@ -55,8 +55,8 @@ SERIAL_PORT=$(opt serial_port)
 case "$SERIAL_PORT" in
     tcp://*)
         # A network bridge (socat) forks one serial connection per client.
-        # Never let a second Zigbee2MQTT talk to the same bridge.
-        log "coordinator is behind a network serial bridge - no other Zigbee2MQTT may use it" ;;
+        # Never let a second ESP2ZigBee talk to the same bridge.
+        log "coordinator is behind a network serial bridge - no other application may use it" ;;
     *)
         [ -e "$SERIAL_PORT" ] || { log "serial port $SERIAL_PORT does not exist - is the coordinator plugged in?"; exit 1; } ;;
 esac
@@ -131,11 +131,11 @@ case "$SERIAL_PORT" in
     tcp://*)
         wait_for "serial bridge" "$SERIAL_PORT"
         # The check itself opened the coordinator through the bridge; let the
-        # bridge close it again before Zigbee2MQTT connects.
+        # bridge close it again before ESP2ZigBee connects.
         sleep 1 ;;
 esac
 trap - TERM INT
 
-log "starting Zigbee2MQTT $(node -p 'require("/app/package.json").version')"
+log "starting ESP2ZigBee $(node -p 'require("/app/package.json").version')"
 cd /app
 exec node index.js

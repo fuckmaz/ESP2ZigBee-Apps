@@ -2,8 +2,8 @@
 """Ingress web UI for the ESP32-C6 Zigbee coordinator, running as an HA app.
 
 A port of the macOS app's Flasher and FlashWindow. The feature is the same
-one: every serial operation is bracketed by stopping the Zigbee2MQTT app and
-starting it again, because Z2M holds the port open while it runs. One
+one: every serial operation is bracketed by stopping the ESP2ZigBee app and
+starting it again, because ESP2ZigBee holds the port open while it runs. One
 operation at a time, under a non-blocking lock - a second one is refused and
 reported, never queued behind a four-minute flash.
 
@@ -53,7 +53,7 @@ TARGETS = {
         "offset": "0x0",
         "title": "Full flash",
         "blurb": "Writes from 0x0, erasing NVS and zb_storage - the Zigbee network "
-                 "itself. Paired devices are orphaned unless Zigbee2MQTT restores a "
+                 "itself. Paired devices are orphaned unless ESP2ZigBee restores a "
                  "recent NVRAM snapshot, and a stale one is rejected on replay protection.",
     },
 }
@@ -125,8 +125,8 @@ def stack_slug() -> str:
     if len(hits) == 1:
         return hits[0]
     if not hits:
-        raise OpError("no Zigbee2MQTT (ESP32 ZBOSS) app installed - set stack_app to its slug")
-    raise OpError(f"several Zigbee2MQTT apps installed ({', '.join(hits)}) - set stack_app")
+        raise OpError("no ESP2ZigBee app installed - set stack_app to its slug")
+    raise OpError(f"several ESP2ZigBee apps installed ({', '.join(hits)}) - set stack_app")
 
 
 def stack_state(slug: str) -> str:
@@ -300,38 +300,38 @@ def run_esptool(args: list[str], timeout: float, on_line=None) -> int:
 
 
 def with_stack_stopped(body):
-    """Stop Z2M, run body(port), then start Z2M again - even if body raised,
-    so a failed flash never leaves the coordinator offline. Z2M is only
+    """Stop ESP2ZigBee, run body(port), then start ESP2ZigBee again - even if body raised,
+    so a failed flash never leaves the coordinator offline. ESP2ZigBee is only
     restarted if it was running when we began."""
     port = serial_port()
     slug = stack_slug()
     was = stack_state(slug)
-    STATE.line(f"Zigbee2MQTT app {slug} is {was}")
+    STATE.line(f"ESP2ZigBee app {slug} is {was}")
 
     if was not in ("started", "stopped"):
-        raise OpError(f"Cannot confirm serial access while Zigbee2MQTT is {was}")
+        raise OpError(f"Cannot confirm serial access while ESP2ZigBee is {was}")
     if was == "started":
-        # Stopping blocks while Z2M writes coordinator_backup.json from NVRAM.
-        STATE.set_phase("Stopping Zigbee2MQTT…")
+        # Stopping blocks while ESP2ZigBee writes coordinator_backup.json from NVRAM.
+        STATE.set_phase("Stopping ESP2ZigBee…")
         supervisor("POST", f"/addons/{slug}/stop", timeout=330)
         now = stack_state(slug)
         if now != "stopped":
-            raise OpError("Zigbee2MQTT did not stop")
-        STATE.line(f"Zigbee2MQTT is {now}")
+            raise OpError("ESP2ZigBee did not stop")
+        STATE.line(f"ESP2ZigBee is {now}")
         time.sleep(1.5)  # the port can linger for a moment
 
     try:
         return body(port)
     finally:
         if was == "started":
-            STATE.set_phase("Starting Zigbee2MQTT…")
+            STATE.set_phase("Starting ESP2ZigBee…")
             try:
                 supervisor("POST", f"/addons/{slug}/start", timeout=330)
-                STATE.line("Zigbee2MQTT started")
+                STATE.line("ESP2ZigBee started")
             except OpError as e:
-                STATE.line(f"WARNING: Zigbee2MQTT did not restart: {e}")
+                STATE.line(f"WARNING: ESP2ZigBee did not restart: {e}")
         else:
-            STATE.line("Zigbee2MQTT was not running, so it was left stopped")
+            STATE.line("ESP2ZigBee was not running, so it was left stopped")
 
 
 def identify(port: str) -> str:

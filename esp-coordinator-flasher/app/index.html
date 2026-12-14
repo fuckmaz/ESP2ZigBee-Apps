@@ -56,14 +56,14 @@
   <div>
     <h1>Coordinator Flasher</h1>
     <small class="muted">ESP2ZigBee by maz</small>
-    <div class="muted">Each operation stops the Zigbee2MQTT app, uses the serial port, then starts Zigbee2MQTT again.</div>
+    <div class="muted">The flasher pauses ESP2ZigBee while it uses the serial port.</div>
   </div>
 
   <section class="card">
     <h2>Coordinator</h2>
     <dl class="kv">
       <dt>Serial port</dt><dd id="port">–</dd>
-      <dt>Zigbee2MQTT</dt><dd id="stack">–</dd>
+      <dt>ESP2ZigBee</dt><dd id="stack">–</dd>
       <dt>Chip</dt><dd id="chip">not read yet</dd>
     </dl>
     <div id="portError" class="warn" hidden></div>
@@ -216,7 +216,7 @@ $("backup").onclick = () => act("api/backup");
 $("confirmFull").onchange = render;
 $("flash").onclick = () => {
   const t = status.targets[target];
-  if (!confirm(`Flash ${status.upload.name} at ${t.offset} (${t.title})?\n\nZigbee2MQTT will be stopped while this runs.`)) return;
+  if (!confirm(`Flash ${status.upload.name} at ${t.offset} (${t.title})?\n\nESP2ZigBee will be stopped while this runs.`)) return;
   act("api/flash", { target, backup_first: $("backupFirst").checked, confirm_full: $("confirmFull").checked });
 };
 $("file").onchange = async () => {
