@@ -1,0 +1,15 @@
+name: App checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test both apps
+        run: |
+          docker build -t esp2zigbee-test zigbee2mqtt-esp32
+          docker build -t flasher-test esp-coordinator-flasher
+          docker run --rm --network none -v "$PWD:/src:ro" --entrypoint sh esp2zigbee-test /src/tests/mqtt.sh
+          docker run --rm --network none -v "$PWD:/src:ro" flasher-test python /src/tests/flasher.py

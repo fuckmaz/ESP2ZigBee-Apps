@@ -1,0 +1,21 @@
+configuration:
+  serial_port:
+    name: Coordinator port
+    description: Enter the USB device path or a TCP bridge URL such as tcp://192.0.2.10:20108.
+  data_path:
+    name: Zigbee2MQTT data directory
+    description: Keep the default for new networks. Use the existing directory when migrating.
+  mqtt_server:
+    name: MQTT broker address
+    description: Leave blank for the HA Mosquitto app or enter an IP, hostname or MQTT URL.
+  mqtt_user:
+    name: External MQTT username
+    description: Leave blank for automatic Mosquitto credentials.
+  mqtt_password:
+    name: External MQTT password
+    description: Leave blank for automatic Mosquitto credentials.
+  mqtt_base_topic:
+    name: MQTT base topic
+    description: Use a unique topic for each Zigbee network on the same broker.
+network:
+  8099/tcp: Optional direct frontend access. Leave disabled for Home Assistant ingress.

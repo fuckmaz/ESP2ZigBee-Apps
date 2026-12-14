@@ -1,0 +1,33 @@
+name: App problem
+description: Report a setup, runtime or firmware issue to maz.
+body:
+  - type: markdown
+    attributes:
+      value: Remove tokens, passwords, private addresses and network keys. Never attach backups.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - Zigbee2MQTT (ESP32 ZBOSS)
+        - ESP32 Coordinator Flasher
+        - Repository installation
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: App version, HA OS version and architecture
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Hardware, firmware version, USB or TCP, MQTT broker
+  - type: textarea
+    attributes:
+      label: Steps, expected result and actual result
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Redacted logs
+      render: text

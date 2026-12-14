@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="maz">
+<title>Coordinator Flasher · maz</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e2e2e6;
+    --accent: #0a84ff; --danger: #d70015; --warn: #b25000; --ok: #1f8a3b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111113; --card: #1c1c1f; --fg: #f2f2f4; --muted: #98989f; --line: #2e2e33;
+            --accent: #409cff; --danger: #ff453a; --warn: #ff9f0a; --ok: #30d158; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-family: var(--mono); font-size: 13px; word-break: break-all; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .warn { color: var(--warn); font-size: 13px; }
+  .danger { color: var(--danger); }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.destructive { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  label.choice { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
+  label.choice input { margin-right: 8px; }
+  label.choice .muted { display: block; margin: 4px 0 0 24px; }
+  progress { width: 100%; height: 8px; }
+  pre { margin: 0; max-height: 260px; overflow: auto; font: 12px/1.5 var(--mono);
+        background: var(--bg); border-radius: 8px; padding: 10px; white-space: pre-wrap; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); font-family: var(--mono); }
+  .pill.started { color: var(--ok); border-color: currentColor; }
+  .pill.stopped, .pill.error { color: var(--warn); border-color: currentColor; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 6px 0; border-top: 1px solid var(--line); }
+  td:last-child { text-align: right; }
+  a { color: var(--accent); }
+  .result-ok { color: var(--ok); } .result-fail { color: var(--danger); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Coordinator Flasher</h1>
+    <small class="muted">ESP2ZigBee by maz</small>
+    <div class="muted">Each operation stops the Zigbee2MQTT app, uses the serial port, then starts Zigbee2MQTT again.</div>
+  </div>
+
+  <section class="card">
+    <h2>Coordinator</h2>
+    <dl class="kv">
+      <dt>Serial port</dt><dd id="port">–</dd>
+      <dt>Zigbee2MQTT</dt><dd id="stack">–</dd>
+      <dt>Chip</dt><dd id="chip">not read yet</dd>
+    </dl>
+    <div id="portError" class="warn" hidden></div>
+    <div class="row" style="margin-top:12px">
+      <button id="identify">Identify chip</button>
+      <button id="backup">Back up flash</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Flash firmware</h2>
+    <div class="row" style="margin-bottom:12px">
+      <input type="file" id="file" accept=".bin">
+      <span id="upload" class="muted"></span>
+    </div>
+    <div id="targets"></div>
+    <div id="mismatch" class="warn" hidden></div>
+    <label class="row" style="margin:10px 0"><input type="checkbox" id="backupFirst" checked> Back up the whole flash first</label>
+    <label class="row danger" id="confirmRow" hidden style="margin:0 0 10px"><input type="checkbox" id="confirmFull"> I understand this erases the Zigbee network on the chip</label>
+    <button id="flash" class="primary">Flash</button>
+  </section>
+
+  <section class="card">
+    <h2>Progress</h2>
+    <div id="phase" class="muted">Idle</div>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <div id="result" style="margin:8px 0"></div>
+    <pre id="log"></pre>
+  </section>
+
+  <section class="card">
+    <h2>Backups</h2>
+    <div class="muted" style="margin-bottom:6px">Full flash images. Stored in the backup folder (default <code>/share/esp-coordinator</code>).</div>
+    <table id="backups"></table>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let status = null, target = "app", lastLogLen = -1, lastHolder = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);           // relative: ingress serves us under a prefix
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+  return body;
+}
+
+function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB"; }
+
+function renderTargets(targets) {
+  if ($("targets").childElementCount) return;
+  for (const [key, t] of Object.entries(targets)) {
+    const l = document.createElement("label");
+    l.className = "choice";
+    l.innerHTML = `<input type="radio" name="target" value="${key}" ${key === target ? "checked" : ""}>
+      <strong></strong> <span class="pill"></span><span class="muted"></span>`;
+    l.querySelector("strong").textContent = t.title;
+    l.querySelector(".pill").textContent = t.offset;
+    l.querySelector(".muted").textContent = t.blurb;
+    l.querySelector("input").onchange = () => { target = key; render(); };
+    $("targets").appendChild(l);
+  }
+}
+
+function render() {
+  const s = status;
+  if (!s) return;
+  renderTargets(s.targets);
+  const busy = !!s.holder;
+
+  $("port").textContent = s.serial_port || "not set";
+  $("portError").hidden = !s.serial_error;
+  $("portError").textContent = s.serial_error || "";
+
+  const st = s.stack || {};
+  $("stack").innerHTML = "";
+  if (st.error) { $("stack").innerHTML = `<span class="pill error"></span>`; $("stack").firstChild.textContent = st.error; }
+  else { const p = document.createElement("span"); p.className = `pill ${st.state}`; p.textContent = `${st.slug} · ${st.state}`; $("stack").appendChild(p); }
+
+  const c = s.chip || {};
+  $("chip").textContent = [c.chip, c.mac && `MAC ${c.mac}`, c.flash_size && `flash ${c.flash_size}`].filter(Boolean).join(" · ") || "not read yet";
+
+  const u = s.upload;
+  $("upload").textContent = u ? `${u.name} · ${fmtSize(u.size)}` : "no image uploaded";
+
+  let mismatch = "";
+  if (u && u.looks_factory && target === "app") mismatch = "This looks like a factory image, which belongs at 0x0. Writing it to the app partition will not boot.";
+  if (u && !u.looks_factory && target === "full") mismatch = "This looks like an app image, which belongs at 0x20000. Writing it at 0x0 will not boot.";
+  $("mismatch").hidden = !mismatch; $("mismatch").textContent = mismatch;
+
+  const full = target === "full";
+  $("confirmRow").hidden = !full;
+  $("flash").className = full ? "destructive" : "primary";
+  const ready = !busy && !s.serial_error && !st.error;
+  $("identify").disabled = !ready;
+  $("backup").disabled = !ready;
+  $("flash").disabled = !ready || !u || (full && !$("confirmFull").checked);
+  $("file").disabled = busy;
+
+  $("phase").textContent = busy ? `${s.holder}: ${s.phase}` : "Idle";
+  $("progress").hidden = s.progress === null || s.progress === undefined;
+  $("progress").value = s.progress || 0;
+  $("result").innerHTML = "";
+  if (!busy && s.result) {
+    const d = document.createElement("span");
+    d.className = s.result.ok ? "result-ok" : "result-fail";
+    d.textContent = (s.result.ok ? "✓ " : "✗ ") + s.result.message;
+    $("result").appendChild(d);
+  }
+  if (s.log.length !== lastLogLen) {
+    const pre = $("log"), atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+    pre.textContent = s.log.join("\n");
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+    lastLogLen = s.log.length;
+  }
+  if (lastHolder && !busy) loadBackups();  // an operation just ended
+  lastHolder = s.holder;
+}
+
+async function poll() {
+  try { status = await api("api/status"); render(); }
+  catch (e) { $("phase").textContent = `Cannot reach the app: ${e.message}`; }
+  setTimeout(poll, status && status.holder ? 700 : 2500);
+}
+
+async function loadBackups() {
+  const list = await api("api/backups").catch(() => []);
+  const t = $("backups");
+  t.innerHTML = list.length ? "" : `<tr><td class="muted">No backups yet.</td></tr>`;
+  for (const b of list) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td></td><td class="muted"></td><td><a download></a></td>`;
+    tr.children[0].textContent = b.name;
+    tr.children[1].textContent = `${fmtSize(b.size)} · ${b.time.replace("T", " ")}`;
+    const a = tr.querySelector("a"); a.href = `backups/${encodeURIComponent(b.name)}`; a.textContent = "Download";
+    t.appendChild(tr);
+  }
+}
+
+async function act(path, body) {
+  try { await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); }
+  catch (e) { alert(e.message); }
+  lastLogLen = -1;
+  status = await api("api/status").catch(() => status); render();
+}
+
+$("identify").onclick = () => act("api/identify");
+$("backup").onclick = () => act("api/backup");
+$("confirmFull").onchange = render;
+$("flash").onclick = () => {
+  const t = status.targets[target];
+  if (!confirm(`Flash ${status.upload.name} at ${t.offset} (${t.title})?\n\nZigbee2MQTT will be stopped while this runs.`)) return;
+  act("api/flash", { target, backup_first: $("backupFirst").checked, confirm_full: $("confirmFull").checked });
+};
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  $("upload").textContent = `uploading ${f.name}…`;
+  try { await api(`api/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }); }
+  catch (e) { alert(e.message); }
+  $("file").value = "";
+  status = await api("api/status").catch(() => status); render();
+};
+
+poll();
+loadBackups();
+</script>
+</body>
+</html>
