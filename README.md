@@ -21,6 +21,13 @@ Run Zigbee2MQTT on Home Assistant OS with an ESP32-C6 running the busware / tost
 | [Zigbee2MQTT (ESP32 ZBOSS)](https://my.home-assistant.io/redirect/supervisor_app/?app=fbe67a3e_zigbee2mqtt_esp32) | Run your Zigbee network, use the built-in frontend and save coordinator snapshots. | [Setup and recovery](zigbee2mqtt-esp32/DOCS.md) |
 | [ESP32 Coordinator Flasher](https://my.home-assistant.io/redirect/supervisor_app/?app=fbe67a3e_esp_coordinator_flasher) | Identify the chip, download a full backup or update compatible firmware over USB. | [Backup and flash](esp-coordinator-flasher/DOCS.md) |
 
+## App previews
+
+| Zigbee2MQTT onboarding | Coordinator Flasher |
+| --- | --- |
+| [![First-run adapter and network setup](docs/images/onboarding.png)](docs/images/onboarding.png) | [![Chip identification and backup controls](docs/images/flasher.png)](docs/images/flasher.png) |
+| The first-run wizard appears when creating a network. | Example USB device and chip details from a simulated setup. |
+
 ## Install
 
 1. On **Home Assistant OS** (amd64 or aarch64), select **Add repository** above and confirm. For manual setup, open **Settings → Apps → App store → ⋮ → Repositories**, paste the URL below and choose **Add**.
@@ -47,7 +54,7 @@ Run Zigbee2MQTT on Home Assistant OS with an ESP32-C6 running the busware / tost
 
 ## Updates and support
 
-Use the app's **Update** action in Home Assistant after checking its changelog and making a backup. Local installations and store installations have different IDs. Follow the migration guide when switching between them.
+Use the app's **Update** action in Home Assistant after checking its changelog and making a backup. Local installations and store installations have different IDs. Follow the [migration guide](zigbee2mqtt-esp32/DOCS.md#migrate-an-existing-network) when switching between them. The [pairing notes](docs/pairing.md) cover troubleshooting on affected ESP32-C6 firmware.
 
 - [Zigbee2MQTT changelog](zigbee2mqtt-esp32/CHANGELOG.md) · [Flasher changelog](esp-coordinator-flasher/CHANGELOG.md)
 - [Report an issue](https://github.com/fuckmaz/ESP2ZigBee-Apps/issues/new/choose) with the app version, HA OS version, architecture and connection type. Remove credentials, network keys, device identifiers and private addresses from logs.
