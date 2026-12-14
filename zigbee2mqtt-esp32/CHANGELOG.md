@@ -1,3 +1,7 @@
+## 2.14.4-4
+
+- Update the icon and logo to the plum pixel bee with a lavender roof by maz. No configuration changes.
+
 ## 2.14.4-3
 
 - First public release by maz. Pin the upstream multi-architecture Zigbee2MQTT 2.14.4 image. Add app artwork, configuration labels and a migration guide.
