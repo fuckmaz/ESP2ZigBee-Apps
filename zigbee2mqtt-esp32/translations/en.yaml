@@ -1,7 +1,7 @@
 configuration:
   serial_port:
     name: Coordinator port
-    description: Enter the USB device path or a TCP bridge URL such as tcp://192.0.2.10:20108.
+    description: Enter the local USB device path or a TCP bridge address with its port, for example tcp://192.0.2.10:20108.
   data_path:
     name: ESP2ZigBee data directory
     description: Keep the default for new networks. Use the existing directory when migrating.

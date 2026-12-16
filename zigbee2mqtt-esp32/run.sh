@@ -50,13 +50,38 @@ mkdir -p "$DATA_PATH"
 export ZIGBEE2MQTT_DATA="$DATA_PATH"
 log "data directory: $DATA_PATH"
 
+# Check endpoints before wait_for. A malformed address cannot recover
+# by retrying, and must never be copied into the connection log.
+endpoint_url() {
+    node -e '
+        const kind = process.argv[1];
+        const raw = process.argv[2].trim();
+        try {
+            const address = raw.includes("://") ? raw : "mqtt://" + raw;
+            if (!/^(?:mqtts?|tcp):\/\/(?:[\w.-]+|\[[0-9a-f:.]+\])(?::\d+)?\/?$/i.test(address)) process.exit(1);
+            const url = new URL(address);
+            if (kind === "tcp" && (url.protocol !== "tcp:" || !url.port)) process.exit(1);
+            if (kind === "mqtt" && url.protocol === "tcp:") process.exit(1);
+            if (url.port === "0" || url.hostname.startsWith(".") || url.hostname.includes("..")) process.exit(1);
+            console.log(url.protocol + "//" + url.host);
+        } catch { process.exit(1); }
+    ' -- "$1" "$2"
+}
+
 SERIAL_PORT=$(opt serial_port)
 [ -n "$SERIAL_PORT" ] || { log "serial_port is not set - set it in the app's Configuration tab"; exit 1; }
 case "$SERIAL_PORT" in
     tcp://*)
+        SERIAL_PORT=$(endpoint_url tcp "$SERIAL_PORT") || {
+            log "Invalid serial_port. Use tcp://host:port with a port from 1 to 65535."
+            exit 1
+        }
         # A network bridge (socat) forks one serial connection per client.
         # Never let a second ESP2ZigBee talk to the same bridge.
         log "coordinator is behind a network serial bridge - no other application may use it" ;;
+    *://*)
+        log "Invalid serial_port. Select a local USB device or use tcp://host:port."
+        exit 1 ;;
     *)
         [ -e "$SERIAL_PORT" ] || { log "serial port $SERIAL_PORT does not exist - is the coordinator plugged in?"; exit 1; } ;;
 esac
@@ -66,23 +91,9 @@ log "coordinator: $SERIAL_PORT (zboss)"
 
 # MQTT: explicit options win; otherwise the broker HA's Supervisor hands out
 # (the Mosquitto app), credentials included.
-# Check both sources before wait_for. A malformed address cannot recover
-# by retrying, and must never be copied into the connection log.
-mqtt_url() {
-    node -e '
-        const raw = process.argv[1].trim();
-        try {
-            const address = raw.includes("://") ? raw : "mqtt://" + raw;
-            if (!/^mqtts?:\/\/(?:[\w.-]+|\[[0-9a-f:.]+\])(?::\d+)?\/?$/i.test(address)) process.exit(1);
-            const url = new URL(address);
-            if (url.port === "0" || url.hostname.startsWith(".") || url.hostname.includes("..")) process.exit(1);
-            console.log(url.protocol + "//" + url.host);
-        } catch { process.exit(1); }
-    ' -- "$1"
-}
 MQTT_SERVER=$(opt mqtt_server)
 if [ -n "$MQTT_SERVER" ]; then
-    MQTT_SERVER=$(mqtt_url "$MQTT_SERVER") || {
+    MQTT_SERVER=$(endpoint_url mqtt "$MQTT_SERVER") || {
         log "Invalid mqtt_server. Use host[:port] or mqtt[s]://host[:port]. Set credentials separately."
         exit 1
     }
@@ -105,7 +116,7 @@ elif SVC=$(supervisor /services/mqtt 2>/dev/null) && [ -n "$SVC" ]; then
         (if (.ssl | tostring) == "true" then "mqtts" else "mqtt" end) as $scheme |
         (.host | if contains(":") and (startswith("[") | not) then "[\(.)]" else . end) as $host |
         "\($scheme)://\($host):\(.port)"
-    ') && MQTT_SERVER=$(mqtt_url "$ADDRESS") || {
+    ') && MQTT_SERVER=$(endpoint_url mqtt "$ADDRESS") || {
         log "Incomplete MQTT service. Start the Mosquitto broker app or configure mqtt_server."
         exit 1
     }

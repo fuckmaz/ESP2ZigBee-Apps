@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Report invalid TCP bridge addresses before waiting for a broker. Require an explicit bridge port.
 - Check broker addresses and Supervisor service details before waiting for a connection. Preserve escaped characters in automatic credentials and handle IPv6 hosts.
 - Add a first-start checklist and recovery steps for broker errors.
 

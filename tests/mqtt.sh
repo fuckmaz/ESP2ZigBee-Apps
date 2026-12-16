@@ -1,25 +1,31 @@
 #!/bin/sh
-# Run with sh, node and jq. Exercise only broker selection, without opening
-# a socket or touching the coordinator.
+# Run with sh, node and jq. Exercise endpoint selection, without opening
+# a socket or a serial device. /dev/null stands in for an existing path.
 set -eu
 cd "$(dirname "$0")/.."
-selection=$(sed -n '/^# MQTT:/,/^BASE_TOPIC=/p' zigbee2mqtt-esp32/run.sh)
+selection=$(sed -n '/^endpoint_url()/,/^BASE_TOPIC=/p' zigbee2mqtt-esp32/run.sh)
 test -n "$selection"
 check() {
     expected=$1
+    serial=${4-/dev/null}
+    if [ "$expected" != reject ]; then expected="$expected|${5-$serial}"; fi
     actual=$(
         options=$2
         service=$3
         unset ZIGBEE2MQTT_CONFIG_MQTT_USER ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD
-        opt() { printf '%s\n' "$options" | jq -r --arg k "$1" '.[$k] // empty'; }
+        opt() {
+            if [ "$1" = serial_port ]; then printf '%s\n' "$serial"
+            else printf '%s\n' "$options" | jq -r --arg k "$1" '.[$k] // empty'; fi
+        }
         supervisor() { printf '%s\n' "$service"; }
         log() { :; }
         eval "$selection"
-        printf '%s|%s|%s\n' "$ZIGBEE2MQTT_CONFIG_MQTT_SERVER" \
-            "${ZIGBEE2MQTT_CONFIG_MQTT_USER:-}" "${ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD:-}"
+        printf '%s|%s|%s|%s\n' "$ZIGBEE2MQTT_CONFIG_MQTT_SERVER" \
+            "${ZIGBEE2MQTT_CONFIG_MQTT_USER:-}" "${ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD:-}" \
+            "$ZIGBEE2MQTT_CONFIG_SERIAL_PORT"
     ) || actual=reject
     if [ "$actual" != "$expected" ]; then
-        echo "MQTT selection case $case_number failed" >&2
+        echo "Endpoint selection case $case_number failed" >&2
         exit 1
     fi
     case_number=$((case_number + 1))
@@ -52,4 +58,12 @@ done
 check reject '{}' 'broken service response'
 check 'mqtts://core-mosquitto:8883|app|test' '{}' \
     '{"data":{"host":"core-mosquitto","port":8883,"ssl":"true","username":"app","password":"test"}}'
-echo "$((case_number - 1)) MQTT selection checks passed"
+check reject '{"mqtt_server":"tcp://example.org:1883"}' '{}'
+for port in '' 'tcp://bridge' 'tcp://bridge:0' 'tcp://bridge:65536' 'tcp://bridge:20108/path' \
+            'tcp://user@bridge:20108' 'tcp://:20108' 'https://bridge:20108'; do
+    check reject '{}' "$svc" "$port"
+done
+check 'mqtt://core-mosquitto:1883|app|test' '{}' "$svc" 'tcp://bridge.local:20108'
+check 'mqtt://core-mosquitto:1883|app|test' '{}' "$svc" 'tcp://[2001:db8::1]:20108'
+check 'mqtt://core-mosquitto:1883|app|test' '{}' "$svc" 'tcp://192.0.2.10:20108/' 'tcp://192.0.2.10:20108'
+echo "$((case_number - 1)) endpoint selection checks passed"

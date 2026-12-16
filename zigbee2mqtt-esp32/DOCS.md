@@ -59,15 +59,14 @@ restart, and a crashed coordinator needs a physical power cycle.
 
 ## Network serial bridge
 
-When the coordinator can't be plugged into the HA machine - HA in a VirtualBox
-VM on macOS can't pass USB through in driverless mode - run a `socat` bridge
-on the machine it is plugged into and point `serial_port` at it
-(`tcp://<that machine>:<port>`).
+If the coordinator is connected to another computer, run the serial bridge
+there. Use the bridge computer's LAN address and listening port, for example
+`tcp://192.0.2.10:20108`. For IPv6, put the address in brackets as in
+`tcp://[2001:db8::1]:20108`. The bridge URL needs an explicit port.
 
-socat with `fork` opens the serial port once per TCP client. Two client
-instances connected to the same bridge both drive the coordinator and corrupt
-each other's traffic, so make sure only this app uses it. The flasher app
-cannot work over a bridge: esptool needs the chip directly.
+Keep the bridge on a trusted LAN. A second client on a shared serial port
+can interrupt coordinator traffic. Use only one Zigbee2MQTT instance per
+coordinator. The optional Flasher app requires direct USB access to HA.
 
 Turn on **Watchdog** on the app's Info tab. ESP2ZigBee exits when the bridge
 drops; the watchdog restarts the app, which then waits for the bridge and the
@@ -90,6 +89,8 @@ log says what it is waiting for.
 | `Invalid mqtt_server` | Correct the host and port in Configuration. Remove any embedded login, path or trailing colon. Save and start the app again. |
 | `Incomplete MQTT service` or `no MQTT broker` | Check Mosquitto is running and clear all three external fields, or configure an external broker. Retry after fixing the service. |
 | `waiting for the MQTT broker` | The address passed validation. Check the broker, DNS, port and network reachability from HA. The app retries automatically. |
+| `Invalid serial_port` | Enter the local USB device path or a TCP bridge address with an explicit port (1–65535). Remove credentials and paths from bridge URLs. Save and restart the app. |
+| `waiting for the serial bridge` | Confirm the bridge host is awake, the USB board is attached and the bridge is listening on the configured LAN port. The app retries automatically. |
 | MQTT authentication error | Verify the username and password on the broker. A reachable port alone does not confirm authentication. |
 | Serial device missing or busy | Check USB passthrough, stable device path, active ZHA instances and other serial clients. |
 | Devices missing in Home Assistant | Verify that MQTT uses the same broker, discovery is enabled and each Zigbee network has its own base topic. |
