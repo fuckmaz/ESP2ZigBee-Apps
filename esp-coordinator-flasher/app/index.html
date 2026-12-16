@@ -68,8 +68,8 @@
     </dl>
     <div id="portError" class="warn" hidden></div>
     <div class="row" style="margin-top:12px">
-      <button id="identify">Identify chip</button>
-      <button id="backup">Back up flash</button>
+      <button id="identify" disabled>Identify chip</button>
+      <button id="backup" disabled>Back up flash</button>
     </div>
   </section>
 
@@ -83,7 +83,7 @@
     <div id="mismatch" class="warn" hidden></div>
     <label class="row" style="margin:10px 0"><input type="checkbox" id="backupFirst" checked> Back up the whole flash first</label>
     <label class="row danger" id="confirmRow" hidden style="margin:0 0 10px"><input type="checkbox" id="confirmFull"> I understand this erases the Zigbee network on the chip</label>
-    <button id="flash" class="primary">Flash</button>
+    <button id="flash" class="primary" disabled>Flash</button>
   </section>
 
   <section class="card">
@@ -158,7 +158,7 @@ function render() {
   const full = target === "full";
   $("confirmRow").hidden = !full;
   $("flash").className = full ? "destructive" : "primary";
-  const ready = !busy && !s.serial_error && !st.error;
+  const ready = !busy && !!s.serial_port && !s.serial_error && !st.error && ["started", "stopped"].includes(st.state);
   $("identify").disabled = !ready;
   $("backup").disabled = !ready;
   $("flash").disabled = !ready || !u || (full && !$("confirmFull").checked);
@@ -186,13 +186,25 @@ function render() {
 
 async function poll() {
   try { status = await api("api/status"); render(); }
-  catch (e) { $("phase").textContent = `Cannot reach the app: ${e.message}`; }
+  catch (e) {
+    status = null;
+    for (const id of ["identify", "backup", "flash"]) $(id).disabled = true;
+    $("phase").textContent = `Cannot reach the app: ${e.message}`;
+  }
   setTimeout(poll, status && status.holder ? 700 : 2500);
 }
 
 async function loadBackups() {
-  const list = await api("api/backups").catch(() => []);
   const t = $("backups");
+  let list;
+  try {
+    list = await api("api/backups");
+    if (!Array.isArray(list)) throw new Error("Unexpected response from the Flasher");
+  } catch (e) {
+    t.innerHTML = '<tr><td class="warn"></td></tr>';
+    t.querySelector("td").textContent = "Cannot list backups. " + e.message;
+    return;
+  }
   t.innerHTML = list.length ? "" : `<tr><td class="muted">No backups yet.</td></tr>`;
   for (const b of list) {
     const tr = document.createElement("tr");

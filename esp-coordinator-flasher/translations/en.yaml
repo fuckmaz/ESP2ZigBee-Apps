@@ -7,4 +7,4 @@ configuration:
     description: Use auto for a single installation. Otherwise enter the full app slug.
   backup_dir:
     name: Backup directory
-    description: Choose a private directory under /share with room for a full flash backup.
+    description: Enter an absolute path such as /share/esp-coordinator. Allow space for a full backup and limit access to the share.

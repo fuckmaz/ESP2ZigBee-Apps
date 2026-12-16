@@ -67,24 +67,34 @@ class OpError(Exception):
 # options
 
 
-def options() -> dict:
+def option(key: str, default: str = "") -> str:
+    """Apply defaults to omitted options only. Never guess from a broken file."""
     try:
-        return json.loads(OPTIONS.read_text())
+        settings = json.loads(OPTIONS.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            raise ValueError
     except (OSError, ValueError):
-        return {}
+        raise OpError("Cannot read Flasher settings. Save the Configuration tab and restart the Flasher.") from None
+    value = settings.get(key, default)
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        raise OpError(f"Set {key} in the Flasher Configuration tab")
+    return value.strip()
 
 
 def serial_port() -> str:
-    port = options().get("serial_port") or ""
-    if not port:
-        raise OpError("serial_port is not set - pick the coordinator in the app's Configuration tab")
+    port = option("serial_port")
+    if not port.startswith("/dev/"):
+        raise OpError("Select a local USB device for serial_port. TCP bridges are unsupported.")
     if not os.path.exists(port):
         raise OpError(f"{port} does not exist - is the coordinator plugged in?")
     return port
 
 
 def backup_dir() -> Path:
-    return Path(options().get("backup_dir") or "/share/esp-coordinator")
+    folder = Path(option("backup_dir", "/share/esp-coordinator"))
+    if not folder.is_absolute():
+        raise OpError("Set backup_dir to an absolute path such as /share/esp-coordinator")
+    return folder
 
 
 # --------------------------------------------------------------------------
@@ -116,8 +126,10 @@ def supervisor(method: str, path: str, timeout: float = 30) -> dict:
 
 
 def stack_slug() -> str:
-    want = (options().get("stack_app") or "auto").strip()
+    want = option("stack_app", "auto")
     if want != "auto":
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", want):
+            raise OpError("Set stack_app to auto or the full app ID from Home Assistant")
         return want
     data = supervisor("GET", "/addons")
     apps = data.get("addons") or data.get("apps") or []
@@ -245,7 +257,7 @@ class State:
         try:
             port, port_error = serial_port(), None
         except OpError as e:
-            port, port_error = options().get("serial_port"), str(e)
+            port, port_error = None, str(e)
         with self.mu:
             snap = {
                 "holder": self.holder,
@@ -397,6 +409,7 @@ def op_identify() -> None:
 
 
 def op_backup() -> None:
+    backup_dir()  # Validate the setting before interrupting Zigbee service.
     start_op("Backup", lambda: with_stack_stopped(backup))
 
 
@@ -412,6 +425,8 @@ def op_flash(target: str, backup_first: bool, confirm_full: bool) -> None:
         raise OpError("the uploaded image is gone - upload it again")
     if target == "full" and not confirm_full:
         raise OpError("a full flash erases the Zigbee network - confirm it first")
+    if backup_first:
+        backup_dir()
     offset = TARGETS[target]["offset"]
 
     def work():
@@ -497,8 +512,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._allowed():
             return
-        url = urlparse(self.path)
-        path = url.path
+        try:
+            self._get(urlparse(self.path).path)
+        except OpError as e:
+            self._json(409, {"error": str(e)})
+
+    def _get(self, path: str):
         if path in ("/", "/index.html"):
             body = (HERE / "index.html").read_bytes()
             self.send_response(200)
