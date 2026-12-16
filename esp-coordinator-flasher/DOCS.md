@@ -52,7 +52,7 @@ and start another app. The web UI is reachable only through HA ingress.
 | Controls disabled or state unknown | Wait for the current operation to finish. Check the app state in HA and restore Supervisor connectivity. Proceed only when the owner is confirmed started or stopped. |
 | Missing or busy serial port | Check the USB cable and VM passthrough. Close other serial clients and reselect the device. |
 | Cannot list or save backups | Verify the absolute `backup_dir`, write access and free space. Reopen the Web UI after correcting the settings. |
-| ESP2ZigBee did not restart | Check the operation result and both apps' logs. Verify the serial port is free and the coordinator is available before starting ESP2ZigBee manually. |
+| Could not confirm the ESP2ZigBee restart | Read the operation result separately. If it succeeded, do not repeat it. Check the HA app state and Supervisor log. If ESP2ZigBee is stopped, verify that the serial port is free and the coordinator is available before starting ESP2ZigBee manually. |
 
 If a write fails, avoid repeated restart attempts. Check USB, power, image
 compatibility and the partition map before recovery. Use only a verified

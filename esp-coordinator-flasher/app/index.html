@@ -91,6 +91,10 @@
     <div id="phase" class="muted">Idle</div>
     <progress id="progress" max="1" value="0" hidden></progress>
     <div id="result" style="margin:8px 0"></div>
+    <div id="restartWarning" class="warn" hidden>
+      Could not confirm the ESP2ZigBee restart. Check the app state and log in Home Assistant.
+      If the operation succeeded, do not repeat it to restart the app.
+    </div>
     <pre id="log"></pre>
   </section>
 
@@ -168,6 +172,7 @@ function render() {
   $("progress").hidden = s.progress === null || s.progress === undefined;
   $("progress").value = s.progress || 0;
   $("result").innerHTML = "";
+  $("restartWarning").hidden = busy || !s.result?.restart_failed;
   if (!busy && s.result) {
     const d = document.createElement("span");
     d.className = s.result.ok ? "result-ok" : "result-fail";

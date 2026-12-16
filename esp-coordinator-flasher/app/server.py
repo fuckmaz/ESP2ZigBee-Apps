@@ -23,6 +23,7 @@ import urllib.error
 import urllib.request
 from collections import deque
 from datetime import datetime
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -115,13 +116,17 @@ def supervisor(method: str, path: str, timeout: float = 30) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read()).get("message") or e.reason
-        except ValueError:
-            msg = e.reason
-        raise OpError(f"Supervisor {method} {path}: HTTP {e.code} {msg}") from None
-    except urllib.error.URLError as e:
-        raise OpError(f"Supervisor {method} {path}: {e.reason}") from None
+        raise OpError(f"Supervisor {method} {path}: HTTP {e.code}. Check the Supervisor log.") from None
+    except (OSError, HTTPException):
+        raise OpError(f"Supervisor {method} {path}: connection failed or timed out") from None
+    except ValueError:
+        raise OpError(f"Supervisor {method} {path}: unreadable response") from None
+    if not isinstance(body, dict) or body.get("result", "ok") != "ok":
+        raise OpError(f"Supervisor {method} {path} failed. Check the Supervisor log.")
+    if method == "POST":
+        return {}  # Only the result is used for start and stop requests.
+    if body.get("data") is not None and not isinstance(body["data"], dict):
+        raise OpError(f"Supervisor {method} {path}: unexpected response")
     return body.get("data") or {}
 
 
@@ -133,6 +138,10 @@ def stack_slug() -> str:
         return want
     data = supervisor("GET", "/addons")
     apps = data.get("addons") or data.get("apps") or []
+    if not isinstance(apps, list) or not all(
+        isinstance(app, dict) and isinstance(app.get("slug"), str) for app in apps
+    ):
+        raise OpError("Cannot identify ESP2ZigBee from the Supervisor app list. Check the Supervisor log.")
     hits = sorted(a["slug"] for a in apps if a.get("slug", "").endswith("zigbee2mqtt_esp32"))
     if len(hits) == 1:
         return hits[0]
@@ -196,7 +205,8 @@ class State:
         self.mu = threading.Lock()
         self.holder: str | None = None       # the stack lock
         self.phase = ""
-        self.result: dict | None = None      # {"ok": bool, "message": str}
+        self.result: dict | None = None
+        self.restart_failed = False
         self.progress: float | None = None
         self.log: deque[str] = deque(maxlen=500)
         self.chip: dict = {}
@@ -212,6 +222,7 @@ class State:
             self.holder = name
             self.phase = name
             self.result = None
+            self.restart_failed = False
             self.progress = None
             self.log.clear()
 
@@ -219,7 +230,7 @@ class State:
         with self.mu:
             self.holder = None
             self.phase = ""
-            self.result = {"ok": ok, "message": message}
+            self.result = {"ok": ok, "message": message, "restart_failed": self.restart_failed}
             if ok and self.progress is not None:
                 self.progress = 1.0
         self._stack_cache = (0.0, {})
@@ -312,9 +323,9 @@ def run_esptool(args: list[str], timeout: float, on_line=None) -> int:
 
 
 def with_stack_stopped(body):
-    """Stop ESP2ZigBee, run body(port), then start ESP2ZigBee again - even if body raised,
-    so a failed flash never leaves the coordinator offline. ESP2ZigBee is only
-    restarted if it was running when we began."""
+    """Attempt to restore a previously running app even if body raised.
+    Preserve the serial result separately so users don't repeat a successful
+    operation just because the restart request failed."""
     port = serial_port()
     slug = stack_slug()
     was = stack_state(slug)
@@ -341,7 +352,9 @@ def with_stack_stopped(body):
                 supervisor("POST", f"/addons/{slug}/start", timeout=330)
                 STATE.line("ESP2ZigBee started")
             except OpError as e:
-                STATE.line(f"WARNING: ESP2ZigBee did not restart: {e}")
+                with STATE.mu:
+                    STATE.restart_failed = True
+                STATE.line(f"WARNING: could not confirm the ESP2ZigBee restart: {e}")
         else:
             STATE.line("ESP2ZigBee was not running, so it was left stopped")
 
@@ -578,7 +591,7 @@ def adopt_ha_timezone() -> None:
         tz = supervisor("GET", "/info", timeout=5).get("timezone")
     except OpError:
         return
-    if tz:
+    if isinstance(tz, str) and tz:
         os.environ["TZ"] = tz
         time.tzset()
 

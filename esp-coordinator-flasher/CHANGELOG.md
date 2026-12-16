@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Show a separate warning if the ESP2ZigBee restart request fails. Keep the original operation result visible.
 - Report unusable settings on the status page and validate backup paths before stopping ESP2ZigBee.
 - Keep serial controls disabled until the app state is known. Show a separate error when the backup list cannot load.
 

@@ -1,4 +1,5 @@
 """Exercise configuration and serial ownership without hardware or a live Supervisor."""
+import io
 import json
 import sys
 import tempfile
@@ -68,6 +69,13 @@ class Configuration(unittest.TestCase):
         self.assertEqual(status["stack"]["state"], "started")
         self.api.assert_called_once_with("GET", "/addons/local_zigbee2mqtt_esp32/info")
 
+    def test_incomplete_app_list_does_not_guess_a_single_owner(self):
+        self.configure()
+        self.api.return_value = {"addons": [{"slug": "local_zigbee2mqtt_esp32"}, {"slug": None}]}
+        status = server.State().stack()
+        self.assertIn("Supervisor app list", status["error"])
+        self.api.assert_called_once_with("GET", "/addons")
+
     def test_backup_directory_default_and_invalid_values(self):
         self.configure()
         self.assertEqual(server.backup_dir(), Path("/share/esp-coordinator"))
@@ -97,10 +105,55 @@ class Configuration(unittest.TestCase):
                 self.assertIn("backup_dir", payload["error"])
 
 
+class SupervisorReplies(unittest.TestCase):
+    @patch.dict(server.os.environ, {"SUPERVISOR_TOKEN": "fixture"})
+    def test_successful_status_and_restart_replies(self):
+        replies = [io.BytesIO(b'{"result":"ok","data":{"state":"started"}}'),
+                   io.BytesIO(b'{"result":"ok","data":null}')]
+        with patch.object(server.urllib.request, "urlopen", side_effect=replies):
+            self.assertEqual(server.stack_state("example"), "started")
+            self.assertEqual(server.supervisor("POST", "/addons/example/start"), {})
+
+    @patch.dict(server.os.environ, {"SUPERVISOR_TOKEN": "fixture"})
+    def test_bad_reply_is_an_operation_error_without_response_contents(self):
+        for reply in [b"private fixture", b"[]", b'{"result":"error"}', b'{"data":"private fixture"}']:
+            with self.subTest(reply=reply), patch.object(server.urllib.request, "urlopen", return_value=io.BytesIO(reply)):
+                with self.assertRaises(server.OpError) as error:
+                    server.supervisor("GET", "/addons")
+                self.assertNotIn("private fixture", str(error.exception))
+
+    @patch.dict(server.os.environ, {"SUPERVISOR_TOKEN": "fixture"})
+    def test_timeout_is_an_operation_error(self):
+        with patch.object(server.urllib.request, "urlopen", side_effect=TimeoutError()):
+            with self.assertRaisesRegex(server.OpError, "Supervisor"):
+                server.supervisor("POST", "/addons/example/start")
+
+
 @patch.object(server, "serial_port", return_value="/dev/mock")
 @patch.object(server, "stack_slug", return_value="example_zigbee2mqtt_esp32")
 @patch.object(server.time, "sleep")
 class Flasher(unittest.TestCase):
+    def test_restart_warning_preserves_original_result(self, *_):
+        for ok in [True, False]:
+            state = server.State()
+            with self.subTest(ok=ok), patch.object(server, "STATE", state), \
+                    patch.object(server, "stack_state", side_effect=["started", "stopped"]), \
+                    patch.object(server, "supervisor", side_effect=[{}, server.OpError("mock outage")]):
+                state.acquire("Test")
+                if ok:
+                    message = server.with_stack_stopped(lambda _: "Read complete")
+                else:
+                    with self.assertRaisesRegex(server.OpError, "test failure") as error:
+                        server.with_stack_stopped(self.fail_write)
+                    message = str(error.exception)
+                state.release(ok, message)
+                self.assertEqual(state.result["ok"], ok)
+                self.assertTrue(state.result["restart_failed"])
+                self.assertEqual(state.result["message"], "Read complete" if ok else "test failure")
+                state.acquire("Next")
+                state.release(True, "Next result")
+                self.assertFalse(state.result["restart_failed"])
+
     def test_restarts_after_error(self, *_):
         with patch.object(server, "stack_state", side_effect=["started", "stopped"]), \
                 patch.object(server, "supervisor") as api:
