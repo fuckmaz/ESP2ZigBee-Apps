@@ -7,7 +7,7 @@ configuration:
     description: Keep the default for new networks. Use the existing directory when migrating.
   mqtt_server:
     name: MQTT broker address
-    description: Leave blank for the HA Mosquitto app or enter an IP, hostname or MQTT URL.
+    description: For HA Mosquitto leave all three broker fields blank. Otherwise enter a host, host with port or MQTT URL without credentials.
   mqtt_user:
     name: External MQTT username
     description: Leave blank for automatic Mosquitto credentials.

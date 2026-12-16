@@ -66,20 +66,23 @@ log "coordinator: $SERIAL_PORT (zboss)"
 
 # MQTT: explicit options win; otherwise the broker HA's Supervisor hands out
 # (the Mosquitto app), credentials included.
-MQTT_SERVER=$(opt mqtt_server)
-if [ -n "$MQTT_SERVER" ]; then
-    # Allow a bare LAN host/IP with optional port, or an explicit MQTT URL.
-    MQTT_SERVER=$(node -e '
+# Check both sources before wait_for. A malformed address cannot recover
+# by retrying, and must never be copied into the connection log.
+mqtt_url() {
+    node -e '
         const raw = process.argv[1].trim();
         try {
-            const url = new URL(raw.includes("://") ? raw : "mqtt://" + raw);
-            if (!["mqtt:", "mqtts:"].includes(url.protocol) || !url.hostname ||
-                url.username || url.password || url.search || url.hash ||
-                (url.pathname && url.pathname !== "/") || url.port === "0" ||
-                !/^[a-zA-Z0-9._:\[\]-]+$/.test(url.hostname)) process.exit(1);
+            const address = raw.includes("://") ? raw : "mqtt://" + raw;
+            if (!/^mqtts?:\/\/(?:[\w.-]+|\[[0-9a-f:.]+\])(?::\d+)?\/?$/i.test(address)) process.exit(1);
+            const url = new URL(address);
+            if (url.port === "0" || url.hostname.startsWith(".") || url.hostname.includes("..")) process.exit(1);
             console.log(url.protocol + "//" + url.host);
         } catch { process.exit(1); }
-    ' "$MQTT_SERVER") || {
+    ' -- "$1"
+}
+MQTT_SERVER=$(opt mqtt_server)
+if [ -n "$MQTT_SERVER" ]; then
+    MQTT_SERVER=$(mqtt_url "$MQTT_SERVER") || {
         log "Invalid mqtt_server. Use host[:port] or mqtt[s]://host[:port]. Set credentials separately."
         exit 1
     }
@@ -91,18 +94,25 @@ if [ -n "$MQTT_SERVER" ]; then
 elif [ -n "$(opt mqtt_user)$(opt mqtt_password)" ]; then
     log "Set mqtt_server for external credentials or clear both credentials to use the Mosquitto app"
     exit 1
-elif SVC=$(supervisor /services/mqtt 2>/dev/null) && [ -n "$(echo "$SVC" | jq -r '.data.host // empty')" ]; then
-    HOST=$(echo "$SVC" | jq -r '.data.host'); PORT=$(echo "$SVC" | jq -r '.data.port')
-    echo "$SVC" | jq -e '.data | (.port | tonumber | . > 0 and . <= 65535) and
-        ([.host,.username,.password] | all(type == "string" and length > 0))' >/dev/null || {
+elif SVC=$(supervisor /services/mqtt 2>/dev/null) && [ -n "$SVC" ]; then
+    # Keep the service JSON intact, including escaped characters in passwords.
+    service_field() { printf '%s\n' "$SVC" | jq -er "$1" 2>/dev/null; }
+    ADDRESS=$(service_field '
+        .data |
+        select([.host,.username,.password] | all(type == "string" and test("\\S"))) |
+        select(.port | tostring | test("^[0-9]+$")) |
+        select(.ssl == null or (.ssl | tostring) == "true" or (.ssl | tostring) == "false") |
+        (if (.ssl | tostring) == "true" then "mqtts" else "mqtt" end) as $scheme |
+        (.host | if contains(":") and (startswith("[") | not) then "[\(.)]" else . end) as $host |
+        "\($scheme)://\($host):\(.port)"
+    ') && MQTT_SERVER=$(mqtt_url "$ADDRESS") || {
         log "Incomplete MQTT service. Start the Mosquitto broker app or configure mqtt_server."
         exit 1
     }
-    if [ "$(echo "$SVC" | jq -r '.data.ssl')" = "true" ]; then SCHEME=mqtts; else SCHEME=mqtt; fi
-    export ZIGBEE2MQTT_CONFIG_MQTT_SERVER="$SCHEME://$HOST:$PORT"
-    export ZIGBEE2MQTT_CONFIG_MQTT_USER="$(echo "$SVC" | jq -r '.data.username')"
-    export ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD="$(echo "$SVC" | jq -r '.data.password')"
-    log "MQTT: $SCHEME://$HOST:$PORT (from the Supervisor)"
+    export ZIGBEE2MQTT_CONFIG_MQTT_SERVER="$MQTT_SERVER"
+    export ZIGBEE2MQTT_CONFIG_MQTT_USER="$(service_field '.data.username')"
+    export ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD="$(service_field '.data.password')"
+    log "MQTT: $MQTT_SERVER (from the Supervisor)"
 else
     log "no MQTT broker: install the Mosquitto broker app, or set mqtt_server"
     exit 1

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Check broker addresses and Supervisor service details before waiting for a connection. Preserve escaped characters in automatic credentials and handle IPv6 hosts.
+- Add a first-start checklist and recovery steps for broker errors.
+
 ## 2.14.4-5
 
 - Use ESP2ZigBee in Home Assistant, the sidebar, onboarding and the web interface. Existing settings and data paths stay the same.
